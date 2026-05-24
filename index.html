@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mouse Controls, Melee Pickaxe Bots, Health &amp; Inventory HUD</title>
+
+<style>
+body{
+ margin:0;
+ overflow:hidden;
+ background:black;
+ font-family:Arial;
+}
+
+#hud{
+ position:absolute;
+ top:10px;
+ left:10px;
+ color:white;
+ z-index:20;
+ font-size:18px;
+ text-shadow:2px 2px 4px black;
+}
+
+#crosshair{
+ position:absolute;
+ left:50%;
+ top:50%;
+ transform:translate(-50%,-50%);
+ color:white;
+ font-size:32px;
+ z-index:20;
+ pointer-events: none;
+}
+
+/* Red screen hit indicator */
+#damageFlash {
+ position: absolute;
+ top: 0;
+ left: 0;
+ width: 100%;
+ height: 100%;
+ background: rgba(255, 0, 0, 0);
+ z-index: 25;
+ pointer-events: none;
+ transition: background 0.1s ease-out;
+}
+
+/* Health & Shield Bar Containers */
+#bars-hud {
+ position: absolute;
+ bottom: 25px;
+ left: 50%;
+ transform: translateX(-50%);
+ display: flex;
+ flex-direction: column;
+ gap: 6px;
+ width: 320px;
+ z-index: 20;
+}
+
+.hud-bar-wrapper {
+ display: flex;
+ align-items: center;
+ background: rgba(0, 0, 0, 0.6);
+ border: 2px solid rgba(255, 255, 255, 0.2);
+ border-radius: 4px;
+ padding: 2px;
+ height: 22px;
+ box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+ position: relative;
+}
+
+.hud-bar-fill {
+ height: 100%;
+ width: 100%;
+ border-radius: 2px;
+ transition: width 0.15s ease-out;
+}
+
+#shield-fill { background: linear-gradient(90deg, #00d2ff, #0066ff); }
+#health-fill { background: linear-gradient(90deg, #00ff66, #00aa33); }
+
+.hud-bar-text {
+ position: absolute;
+ width: 100%;
+ text-align: center;
+ color: white;
+ font-weight: bold;
+ font-size: 14px;
+ text-shadow: 1px 1px 2px black;
+ line-height: 22px;
+ top: 0;
+ left: 0;
+}
+
+/* Inventory Hotbar Styling */
+#inventory-hud {
+ position: absolute;
+ bottom: 25px;
+ right: 30px;
+ display: flex;
+ gap: 8px;
+ z-index: 20;
+}
+
+.inventory-slot {
+ width: 65px;
+ height: 65px;
+ background: rgba(20, 20, 20, 0.75);
+ border: 2px solid #444;
+ border-radius: 6px;
+ display: flex;
+ flex-direction: column;
+ justify-content: space-between;
+ align-items: center;
+ padding: 4px;
+ box-sizing: border-box;
+ color: #aaa;
+ font-weight: bold;
+ box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+ transition: all 0.1s ease;
+ position: relative;
+}
+
+.inventory-slot .item-name {
+ font-size: 10px;
+ text-align: center;
+ text-transform: uppercase;
+ margin-top: auto;
+ margin-bottom: auto;
+ color: #fff;
+}
+
+.inventory-slot .slot-key {
+ font-size: 10px;
+ align-self: flex-start;
+ color: #ffcc00;
+}
+
+.inventory-slot .item-count {
+ font-size: 11px;
+ color: #00ffcc;
+ position: absolute;
+ bottom: 4px;
+ right: 6px;
+ text-shadow: 1px 1px 2px black;
+}
+
+.inventory-slot.active {
+ border-color: #00ffcc;
+ background: rgba(0, 255, 204, 0.15);
+ transform: scale(1.08);
+ color: #fff;
+ box-shadow: 0 0 12px rgba(0, 255, 204, 0.4);
+}
+
+/* Settings Menu Overlay Styling */
+#settingsMenu {
+ display: none;
+ position: absolute;
+ top: 50%;
+ left: 50%;
+ transform: translate(-50%, -50%);
+ width: 350px;
+ background: rgba(20, 20, 20, 0.95);
+ border: 2px solid #555;
+ border-radius: 8px;
+ color: white;
+ padding: 20px;
+ z-index: 30;
+ box-shadow: 0px 0px 15px rgba(0,0,0,0.7);
+}
+
+#settingsMenu h2 {
+ margin-top: 0;
+ text-align: center;
+ font-size: 22px;
+ border-bottom: 1px solid #444;
+ padding-bottom: 10px;
+}
+
+.bind-row {
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ margin: 12px 0;
+}
+
+.bind-label {
+ font-size: 14px;
+ text-transform: uppercase;
+ color: #bbb;
+}
+
+.bind-btn {
+ background: #333;
+ border: 1px solid #555;
+ color: #fff;
+ padding: 6px 12px;
+ min-width: 80px;
+ text-align: center;
+ border-radius: 4px;
+ cursor: pointer;
+ font-weight: bold;
+ transition: background 0.2s;
+}
+
+.bind-btn:hover {
+ background: #444;
+ border-color: #00ccff;
+}
+
+.bind-btn.waiting {
+ background: #a33232;
+ border-color: #ff3333;
+ animation: blink 1s infinite;
+}
+
+#closeSettingsBtn {
+ display: block;
+ width: 100%;
+ background: #00ccff;
+ color: black;
+ border: none;
+ padding: 10px;
+ margin-top: 15px;
+ border-radius: 4px;
+ font-weight: bold;
+ cursor: pointer;
+ font-size: 15px;
+}
+
+#closeSettingsBtn:hover {
+ background: #0099cc;
+}
+
+@keyframes blink {
+ 0% { opacity: 1; }
+ 50% { opacity: 0.5; }
+ 100% { opacity: 1; }
+}
+</style>
+</head>
+<body>
+
+<div id="damageFlash"></div>
+
+<div id="hud">
+<div>Mouse = Look Around (Up/Down/Left/Right)</div>
+<div>Left Click = Shoot / Swing Pickaxe / Use Heal / Place Build</div>
+<div>Right Click = Aim / Cancel Build</div>
+<div>Inventory keys: 1, 2, 3, 4, 5 | <strong style="color:#ff9900">Q = Pickaxe</strong></div>
+<div>Crouch key: F | Jump key: Space</div>
+<div style="margin-top:5px; color:#ffcc00; font-weight:bold;">Building Keys (Solid!):</div>
+<div>Z = Wall | X = Floor | C = Cone | V = Stair</div>
+<div style="margin-top:3px;">Press <strong style="color:#00ccff">P</strong> for Settings Menu</div>
+<div id="active-build-hud" style="color:#00ffcc; font-weight:bold; margin-top:5px;">Weapon Mode Active (Playing as Peely)</div>
+<div id="bot-count-hud" style="color:#ff4444; font-weight:bold; margin-top:3px;">Active Melee Bots: 0</div>
+</div>
+
+<div id="bars-hud">
+ <div class="hud-bar-wrapper">
+  <div id="shield-fill" class="hud-bar-fill"></div>
+  <div id="shield-text" class="hud-bar-text">100 / 100</div>
+ </div>
+ <div class="hud-bar-wrapper">
+  <div id="health-fill" class="hud-bar-fill"></div>
+  <div id="health-text" class="hud-bar-text">100 / 100</div>
+ </div>
+</div>
+
+<div id="inventory-hud">
+ <div class="inventory-slot active" id="slot-ar"><span class="slot-key">1</span><span class="item-name">AR</span></div>
+ <div class="inventory-slot" id="slot-shotgun"><span class="slot-key">2</span><span class="item-name">Pump</span></div>
+ <div class="inventory-slot" id="slot-sniper"><span class="slot-key">3</span><span class="item-name">Sniper</span></div>
+ <div class="inventory-slot" id="slot-medkit"><span class="slot-key">4</span><span class="item-name">Medkit</span><span class="item-count" id="count-medkit">x3</span></div>
+ <div class="inventory-slot" id="slot-shieldpot"><span class="slot-key">5</span><span class="item-name">Shield Pot</span><span class="item-count" id="count-shieldpot">x3</span></div>
+ <div class="inventory-slot" id="slot-pickaxe"><span class="slot-key">Q</span><span class="item-name">Pickaxe</span></div>
+</div>
+
+<div id="crosshair">+</div>
+
+<div id="settingsMenu">
+ <h2>Settings Menu</h2>
+ <div id="bindsContainer"></div>
+ <button id="closeSettingsBtn">Close Menu (P)</button>
+</div>
+
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160/build/three.module.js";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x7ec0ee);
+
+const camera = new THREE.PerspectiveCamera(
+75,
+window.innerWidth/window.innerHeight,
+0.1,
+1000
+);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const light = new THREE.DirectionalLight(0xffffff,1.4);
+light.position.set(30,60,20);
+light.castShadow = true;
+light.shadow.mapSize.width = 2048;
+light.shadow.mapSize.height = 2048;
+light.shadow.camera.near = 0.5;
+light.shadow.camera.far = 150;
+const d = 40;
+light.shadow.camera.left = -d;
+light.shadow.camera.right = d;
+light.shadow.camera.top = d;
+light.shadow.camera.bottom = -d;
+scene.add(light);
+
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+
+const ground = new THREE.Mesh(
+ new THREE.PlaneGeometry(500,500),
+ new THREE.MeshStandardMaterial({color:0x49a34f, roughness: 1.0})
+);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// --- BUILDING SYSTEM & COLLISION SETUP ---
+const GRID_SIZE = 4;
+const placedStructures = [];
+
+const placementMaterial = new THREE.MeshStandardMaterial({ color: 0x999999, roughness: 1.0, metalness: 0.0 });
+const previewMaterial = new THREE.MeshBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.4 });
+
+function createStairGeometry(mat) {
+  const stairGroup = new THREE.Group();
+  const steps = 8;
+  const width = GRID_SIZE;
+  const totalHeight = GRID_SIZE;
+  const totalDepth = GRID_SIZE;
+  
+  for (let i = 0; i < steps; i++) {
+    const stepH = totalHeight / steps;
+    const stepD = totalDepth / steps;
+    const currentStepHeight = stepH * (i + 1);
+    
+    const boxGeo = new THREE.BoxGeometry(width, currentStepHeight, stepD);
+    const stepMesh = new THREE.Mesh(boxGeo, mat);
+    
+    stepMesh.position.set(
+      0, 
+      currentStepHeight / 2 - totalHeight / 2, 
+      (i * stepD) + (stepD / 2) - totalDepth / 2
+    );
+    stairGroup.add(stepMesh);
+  }
+  return stairGroup;
+}
+
+const buildGeometries = {
+  wall: new THREE.BoxGeometry(GRID_SIZE, GRID_SIZE, 0.25),
+  floor: new THREE.BoxGeometry(GRID_SIZE, 0.25, GRID_SIZE),
+  cone: new THREE.ConeGeometry(GRID_SIZE / Math.sqrt(2), GRID_SIZE, 4),
+  stair: null 
+};
+
+let currentBuildType = null; 
+const previewContainer = new THREE.Group();
+scene.add(previewContainer);
+
+function updatePreviewMesh() {
+  while(previewContainer.children.length > 0) { 
+    previewContainer.remove(previewContainer.children[0]); 
+  }
+  
+  const hudText = document.getElementById("active-build-hud");
+  if (!currentBuildType) {
+    if (currentWeapon === "pickaxe") {
+      hudText.textContent = "Harvesting Tool Mode Active (Pickaxe)";
+    } else if (currentWeapon === "medkit") {
+      hudText.textContent = "Holding Medkit - Click to Heal";
+    } else if (currentWeapon === "shieldpot") {
+      hudText.textContent = "Holding Shield Pot - Click to Consume";
+    } else {
+      hudText.textContent = `Weapon Mode Active (${currentWeapon.toUpperCase()})`;
+    }
+    updateInventoryHUD();
+    return;
+  }
+  
+  hudText.textContent = `Build Mode: ${currentBuildType.toUpperCase()}`;
+  
+  let previewMesh;
+  if (currentBuildType === 'stair') {
+    previewMesh = createStairGeometry(previewMaterial);
+    previewMesh.rotation.y = Math.PI;
+  } else if (currentBuildType === 'cone') {
+    previewMesh = new THREE.Mesh(buildGeometries.cone, previewMaterial);
+    previewMesh.rotation.y = Math.PI / 4; 
+  } else {
+    previewMesh = new THREE.Mesh(buildGeometries[currentBuildType], previewMaterial);
+  }
+  
+  previewContainer.add(previewMesh);
+  updateInventoryHUD();
+}
+
+// --- CONSUMABLES COUNTS ---
+let medkitCount = 3;
+let shieldPotCount = 3;
+
+// --- CHARACTER GENERATION: PEELY THE BANANA ---
+function createCharacter(){
+ const g = new THREE.Group();
+ 
+ const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd700, roughness: 0.6, metalness: 0.1, flatShading: true });
+ const brownMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.8, flatShading: true });
+ const blackMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9, flatShading: true });
+ const gunMetalMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
+ const woodMat = new THREE.MeshStandardMaterial({ color: 0x663300, roughness: 0.8 });
+ const steelMat = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8, roughness: 0.2 });
+ const greenMat = new THREE.MeshStandardMaterial({ color: 0x22aa22, roughness: 0.5 });
+ const blueMat = new THREE.MeshStandardMaterial({ color: 0x0066ff, roughness: 0.3, transparent: true, opacity: 0.8 });
+
+ const peelyContainer = new THREE.Group();
+
+ const bottomTip = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), brownMat);
+ bottomTip.position.y = 1.0;
+ bottomTip.castShadow = true;
+ peelyContainer.add(bottomTip);
+
+ const lowerBody = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.5, 1.8, 5), yellowMat);
+ lowerBody.position.y = 1.9;
+ lowerBody.castShadow = true;
+ lowerBody.receiveShadow = true;
+ peelyContainer.add(lowerBody);
+
+ const upperBody = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.2, 5), yellowMat);
+ upperBody.position.y = 3.9;
+ upperBody.rotation.x = 0.05; 
+ upperBody.castShadow = true;
+ upperBody.receiveShadow = true;
+ peelyContainer.add(upperBody);
+
+ const topTip = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.3, 0.25), brownMat);
+ topTip.position.set(0, 5.0, -0.1);
+ topTip.castShadow = true;
+ peelyContainer.add(topTip);
+
+ const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), blackMat);
+ eyeL.position.set(0.25, 3.8, -0.7);
+ const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), blackMat);
+ eyeR.position.set(-0.25, 3.8, -0.7);
+ peelyContainer.add(eyeL, eyeR);
+
+ const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.1), blackMat);
+ mouth.position.set(0, 3.55, -0.72);
+ peelyContainer.add(mouth);
+
+ const leftPeel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, 0.4), yellowMat);
+ leftPeel.position.set(0.85, 3.8, 0);
+ leftPeel.rotation.z = -0.2;
+ const rightPeel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, 0.4), yellowMat);
+ rightPeel.position.set(-0.85, 3.8, 0);
+ rightPeel.rotation.z = 0.2;
+ peelyContainer.add(leftPeel, rightPeel);
+
+ const ar = new THREE.Mesh(new THREE.BoxGeometry(2,0.25,0.25), gunMetalMat);
+ ar.position.set(1.4, 3.2, -0.4);
+ ar.castShadow = true;
+
+ const shotgun = new THREE.Mesh(new THREE.BoxGeometry(2.5,0.35,0.35), woodMat);
+ shotgun.position.set(1.4, 3.2, -0.4);
+ shotgun.visible = false;
+ shotgun.castShadow = true;
+
+ const sniper = new THREE.Mesh(new THREE.BoxGeometry(3,0.2,0.2), gunMetalMat);
+ sniper.position.set(1.5, 3.2, -0.4);
+ sniper.visible = false;
+ sniper.castShadow = true;
+
+ // Medkit visual model geometry box
+ const medkit = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.5,0.3), greenMat);
+ medkit.position.set(1.2, 3.2, -0.4);
+ medkit.visible = false;
+ medkit.castShadow = true;
+
+ // Shield Pot visual model geometry cylinder
+ const shieldpot = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.5,8), blueMat);
+ shieldpot.position.set(1.2, 3.2, -0.4);
+ shieldpot.visible = false;
+ shieldpot.castShadow = true;
+
+ const pickaxe = new THREE.Group();
+ const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.8), brownMat);
+ shaft.rotation.z = Math.PI / 2;
+ pickaxe.add(shaft);
+ const pickHead = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), steelMat);
+ pickHead.position.set(0.9, 0, 0);
+ pickHead.rotation.z = Math.PI / 2;
+ pickaxe.add(pickHead);
+ pickaxe.position.set(1.1, 3.2, -0.5);
+ pickaxe.rotation.set(0, Math.PI / 2, 0);
+ pickaxe.visible = false;
+ pickaxe.castShadow = true;
+
+ g.add(peelyContainer, ar, shotgun, sniper, medkit, shieldpot, pickaxe);
+ g.peelyContainer = peelyContainer;
+ g.guns = { ar, shotgun, sniper, medkit, shieldpot, pickaxe };
+ return g;
+}
+
+const player = createCharacter();
+scene.add(player);
+
+camera.position.set(0,8,12);
+
+let currentWeapon = "ar";
+let aiming = false;
+let cameraPitch = 0; 
+let playerHealth = 100;
+let playerShield = 50; 
+let menuOpen = false;
+
+// --- KEYBINDS SYSTEM SETUP ---
+let keyBinds = {
+  FORWARD: 'KeyW',
+  BACK: 'KeyS',
+  LEFT: 'KeyA',
+  RIGHT: 'KeyD',
+  JUMP: 'Space',
+  CROUCH: 'KeyF',
+  BUILD_WALL: 'KeyZ',
+  BUILD_FLOOR: 'KeyX',
+  BUILD_CONE: 'KeyC',
+  BUILD_STAIR: 'KeyV',
+  WEAPON_1: 'Digit1',
+  WEAPON_2: 'Digit2',
+  WEAPON_3: 'Digit3',
+  MEDKIT_SLOT: 'Digit4',
+  SHIELDPOT_SLOT: 'Digit5',
+  PICKAXE: 'KeyQ',
+  MENU: 'KeyP'
+};
+
+const defaultBinds = { ...keyBinds };
+let waitingForBindKey = null;
+
+function renderSettingsMenu() {
+  const container = document.getElementById("bindsContainer");
+  container.innerHTML = "";
+  for (let action in keyBinds) {
+    const row = document.createElement("div");
+    row.className = "bind-row";
+    
+    const label = document.createElement("span");
+    row.className = "bind-row";
+    label.className = "bind-label";
+    label.textContent = action.replace("_", " ");
+    
+    const btn = document.createElement("button");
+    btn.className = "bind-btn";
+    btn.textContent = keyBinds[action];
+    btn.onclick = () => {
+      if (waitingForBindKey) return;
+      waitingForBindKey = action;
+      btn.textContent = "???";
+      btn.classList.add("waiting");
+    };
+    
+    row.appendChild(label);
+    row.appendChild(btn);
+    container.appendChild(row);
+  }
+}
+
+// --- DAMAGE METRICS INDICATOR ---
+function flashDamageIndicator() {
+  const flash = document.getElementById("damageFlash");
+  flash.style.background = "rgba(255, 0, 0, 0.4)";
+  setTimeout(() => {
+    flash.style.background = "rgba(255, 0, 0, 0)";
+  }, 120);
+}
+
+function updateStatHUD() {
+  document.getElementById("health-fill").style.width = playerHealth + "%";
+  document.getElementById("health-text").textContent = Math.round(playerHealth) + " / 100";
+  document.getElementById("shield-fill").style.width = playerShield + "%";
+  document.getElementById("shield-text").textContent = Math.round(playerShield) + " / 100";
+  
+  document.getElementById("count-medkit").textContent = "x" + medkitCount;
+  document.getElementById("count-shieldpot").textContent = "x" + shieldPotCount;
+}
+updateStatHUD();
+
+function updateInventoryHUD() {
+  document.querySelectorAll(".inventory-slot").forEach(s => s.classList.remove("active"));
+  if (currentBuildType) return; 
+  
+  let slotId = "slot-ar";
+  if (currentWeapon === "shotgun") slotId = "slot-shotgun";
+  if (currentWeapon === "sniper") slotId = "slot-sniper";
+  if (currentWeapon === "medkit") slotId = "slot-medkit";
+  if (currentWeapon === "shieldpot") slotId = "slot-shieldpot";
+  if (currentWeapon === "pickaxe") slotId = "slot-pickaxe";
+  
+  const activeSlot = document.getElementById(slotId);
+  if (activeSlot) activeSlot.classList.add("active");
+}
+
+function selectWeapon(wName) {
+  currentBuildType = null; 
+  currentWeapon = wName;
+  for (let k in player.guns) {
+    player.guns[k].visible = (k === wName);
+  }
+  updatePreviewMesh();
+}
+
+// --- BOT ARTIFICIAL INTELLIGENCE GENERATION MESH MATRIX ---
+const bots = [];
+const botBullets = [];
+
+function spawnBot(x, z) {
+  const botGroup = new THREE.Group();
+  
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xff4444, roughness: 0.5 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+  const handleMat = new THREE.MeshStandardMaterial({ color: 0x555555 });
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8 });
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.4, 2, 6), bodyMat);
+  body.position.y = 1;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  botGroup.add(body);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), headMat);
+  head.position.y = 2.3;
+  head.castShadow = true;
+  botGroup.add(head);
+
+  // Give bots a pickaxe weapon mesh object
+  const axe = new THREE.Group();
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.4), handleMat);
+  stick.rotation.z = Math.PI / 2;
+  axe.add(stick);
+  const pick = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.6, 0.15), bladeMat);
+  pick.position.set(0.7, 0, 0);
+  pick.rotation.z = Math.PI / 2;
+  axe.add(pick);
+  axe.position.set(0.8, 1.2, -0.4);
+  axe.rotation.set(0, Math.PI/2, 0);
+  botGroup.add(axe);
+
+  botGroup.position.set(x, 0, z);
+  scene.add(botGroup);
+
+  bots.push({
+    mesh: botGroup,
+    health: 100,
+    lastAttackTime: 0
+  });
+  
+  document.getElementById("bot-count-hud").textContent = `Active Melee Bots: ${bots.length}`;
+}
+
+// Spawn initial training bots around maps
+spawnBot(-20, -20);
+spawnBot(20, -30);
+spawnBot(-10, -40);
+
+const keys = {};
+let crouchFactor = 1.0; 
+
+window.addEventListener('keydown', (e) => {
+  if (waitingForBindKey) {
+    keyBinds[waitingForBindKey] = e.code;
+    waitingForBindKey = null;
+    renderSettingsMenu();
+    return;
+  }
+
+  if (e.code === keyBinds.MENU) {
+    menuOpen = !menuOpen;
+    document.getElementById("settingsMenu").style.display = menuOpen ? "block" : "none";
+    if (menuOpen) document.exitPointerLock?.();
+    return;
+  }
+
+  if (menuOpen) return;
+
+  keys[e.code] = true;
+
+  if (e.code === keyBinds.WEAPON_1) selectWeapon("ar");
+  if (e.code === keyBinds.WEAPON_2) selectWeapon("shotgun");
+  if (e.code === keyBinds.WEAPON_3) selectWeapon("sniper");
+  if (e.code === keyBinds.MEDKIT_SLOT) selectWeapon("medkit");
+  if (e.code === keyBinds.SHIELDPOT_SLOT) selectWeapon("shieldpot");
+  if (e.code === keyBinds.PICKAXE) selectWeapon("pickaxe");
+
+  if (e.code === keyBinds.BUILD_WALL) { currentBuildType = (currentBuildType === 'wall') ? null : 'wall'; updatePreviewMesh(); }
+  if (e.code === keyBinds.BUILD_FLOOR) { currentBuildType = (currentBuildType === 'floor') ? null : 'floor'; updatePreviewMesh(); }
+  if (e.code === keyBinds.BUILD_CONE) { currentBuildType = (currentBuildType === 'cone') ? null : 'cone'; updatePreviewMesh(); }
+  if (e.code === keyBinds.BUILD_STAIR) { currentBuildType = (currentBuildType === 'stair') ? null : 'stair'; updatePreviewMesh(); }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (menuOpen) return;
+  keys[e.code] = false;
+});
+
+document.getElementById("closeSettingsBtn").onclick = () => {
+  menuOpen = false;
+  document.getElementById("settingsMenu").style.display = "none";
+};
+
+window.addEventListener('resize', () => {
+ camera.aspect = window.innerWidth / window.innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// --- MOUSE CONTROLS LOCK SETUP ---
+document.body.addEventListener('click', () => {
+ if(!menuOpen) document.body.requestPointerLock();
+});
+
+window.addEventListener('mousemove', (e) => {
+ if (document.pointerLockElement !== document.body || menuOpen) return;
+ 
+ const sensitivity = 0.0022;
+ player.rotation.y -= e.movementX * sensitivity;
+ 
+ cameraPitch -= e.movementY * sensitivity;
+ cameraPitch = Math.max(-Math.PI/3, Math.min(Math.PI/3, cameraPitch));
+});
+
+// --- BULLETS SYSTEM MATRIX ENGINE ---
+const bullets = [];
+
+function shootWeapon() {
+  let damage = 25;
+  let size = 0.15;
+  let color = 0xffff00;
+
+  if (currentWeapon === "shotgun") { damage = 40; size = 0.22; color = 0xffaa00; }
+  if (currentWeapon === "sniper") { damage = 100; size = 0.12; color = 0x00ffff; }
+
+  const bGeo = new THREE.SphereGeometry(size, 8, 8);
+  const bMat = new THREE.MeshBasicMaterial({ color: color });
+  const bMesh = new THREE.Mesh(bGeo, bMat);
+
+  const startPos = player.position.clone().add(new THREE.Vector3(0, 3.2 * crouchFactor, 0));
+  bMesh.position.copy(startPos);
+  scene.add(bMesh);
+
+  const dir = new THREE.Vector3(0, 0, -1)
+    .applyAxisAngle(new THREE.Vector3(1, 0, 0), cameraPitch)
+    .applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
+
+  const speed = currentWeapon === "sniper" ? 4.5 : 2.5;
+  bullets.push({
+    position: bMesh.position,
+    velocity: dir.multiplyScalar(speed),
+    mesh: bMesh,
+    damage: damage
+  });
+}
+
+// --- CONSUMABLE HANDLER FUNCTIONS ---
+function useMedkit() {
+  if (medkitCount <= 0) return;
+  if (playerHealth >= 100) return; // Already full health
+  
+  playerHealth = 100; // Medkit restores to full health
+  medkitCount--;
+  updateStatHUD();
+  
+  // Flash feedback (Green tint for heal confirmation)
+  const flash = document.getElementById("damageFlash");
+  flash.style.background = "rgba(0, 255, 100, 0.25)";
+  setTimeout(() => { flash.style.background = "rgba(0, 0, 0, 0)"; }, 150);
+}
+
+function useShieldPot() {
+  if (shieldPotCount <= 0) return;
+  if (playerShield >= 100) return; // Already full shield
+  
+  playerShield = Math.min(100, playerShield + 50); // Gives 50 shield points
+  shieldPotCount--;
+  updateStatHUD();
+  
+  // Flash feedback (Blue tint for shield confirmation)
+  const flash = document.getElementById("damageFlash");
+  flash.style.background = "rgba(0, 150, 255, 0.25)";
+  setTimeout(() => { flash.style.background = "rgba(0, 0, 0, 0)"; }, 150);
+}
+
+// --- MOUSE ACTION DETERMINATION MECHANISM ---
+window.addEventListener('mousedown', (e) => {
+ if (document.pointerLockElement !== document.body || menuOpen) return;
+
+ if (e.button === 0) { // Left Click
+   if (currentBuildType) {
+     // Execute build module placement matrix snap
+     const snappedPos = previewContainer.position.clone();
+     let structureMesh;
+     
+     if (currentBuildType === 'stair') {
+       structureMesh = createStairGeometry(placementMaterial);
+       structureMesh.rotation.y = previewContainer.rotation.y + Math.PI;
+     } else if (currentBuildType === 'cone') {
+       structureMesh = new THREE.Mesh(buildGeometries.cone, placementMaterial);
+       structureMesh.rotation.y = previewContainer.rotation.y + Math.PI / 4;
+     } else {
+       structureMesh = new THREE.Mesh(buildGeometries[currentBuildType], placementMaterial);
+       structureMesh.rotation.y = previewContainer.rotation.y;
+     }
+     
+     structureMesh.position.copy(snappedPos);
+     structureMesh.castShadow = true;
+     structureMesh.receiveShadow = true;
+     
+     // Store structural definitions data maps for collision evaluation
+     structureMesh.userData = {
+       type: currentBuildType,
+       bounds: new THREE.Box3().setFromObject(structureMesh)
+     };
+     
+     scene.add(structureMesh);
+     placedStructures.push(structureMesh);
+     
+     // Auto reset preview system boundary parameters
+     updatePreviewMesh();
+   } else if (currentWeapon === "pickaxe") {
+     // Perform melee swing hit test algorithm calculation boundaries
+     let hitAnything = false;
+     const forwardDir = new THREE.Vector3(0,0,-1).applyAxisAngle(new THREE.Vector3(0,1,0), player.rotation.y);
+     const swingCenter = player.position.clone().add(forwardDir.multiplyScalar(2.2));
+     
+     for (let j = bots.length - 1; j >= 0; j--) {
+       const bot = bots[j];
+       const botTargetPos = bot.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+       if (swingCenter.distanceTo(botTargetPos) < 2.5) {
+         bot.health -= 25; // Pickaxe delivers flat melee point damage
+         hitAnything = true;
+         if (bot.health <= 0) {
+           scene.remove(bot.mesh);
+           bots.splice(j, 1);
+           document.getElementById("bot-count-hud").textContent = `Active Melee Bots: ${bots.length}`;
+         }
+         break;
+       }
+     }
+     
+     // Quick pickaxe rotational visual bounce feedback animation triggering
+     player.guns.pickaxe.rotation.x += 0.5;
+     setTimeout(() => { player.guns.pickaxe.rotation.x -= 0.5; }, 100);
+     
+   } else if (currentWeapon === "medkit") {
+     useMedkit();
+   } else if (currentWeapon === "shieldpot") {
+     useShieldPot();
+   } else {
+     shootWeapon();
+   }
+ } else if (e.button === 2) { // Right Click
+   if (currentBuildType) {
+     currentBuildType = null;
+     updatePreviewMesh();
+   } else {
+     aiming = true;
+   }
+ }
+});
+
+window.addEventListener('mouseup', (e) => {
+ if (e.button === 2) aiming = false;
+});
+
+// --- CORE FRAME LOOP STEPPING MATH SYSTEM ---
+let velocityY = 0;
+const gravity = -0.016;
+let isGrounded = true;
+
+function checkCollisions(nextPos) {
+  const playerRadius = 0.8;
+  const playerHeight = 4.8 * crouchFactor;
+  
+  // Build dynamic temporary bounding cylinder frame object box
+  const playerBox = new THREE.Box3(
+    new THREE.Vector3(nextPos.x - playerRadius, nextPos.y, nextPos.z - playerRadius),
+    new THREE.Vector3(nextPos.x + playerRadius, nextPos.y + playerHeight, nextPos.z + playerRadius)
+  );
+
+  // Structural collisions intercept test looping
+  for (let struct of placedStructures) {
+    const structBox = struct.userData.bounds;
+    if (playerBox.intersectsBox(structBox)) {
+      const type = struct.userData.type;
+      
+      if (type === 'floor') {
+        // Evaluate vertical height intercept boundaries for walkable planes
+        if (player.position.y >= struct.position.y + 0.1) {
+          nextPos.y = Math.max(nextPos.y, struct.position.y + 0.125);
+          velocityY = 0;
+          isGrounded = true;
+          continue;
+        }
+      }
+      
+      // Horizontal push back fallback collision engine for solid objects
+      const pCenter = player.position;
+      const sCenter = struct.position;
+      const diffX = pCenter.x - sCenter.x;
+      const diffZ = pCenter.z - sCenter.z;
+      
+      if (Math.abs(diffX) > Math.abs(diffZ)) {
+        nextPos.x = player.position.x;
+      } else {
+        nextPos.z = player.position.z;
+      }
+    }
+  }
+}
+
+function move(){
+ let speed = 0.15;
+ 
+ // Crouch handling modifiers calculation updates
+ if (keys[keyBinds.CROUCH]) {
+   crouchFactor = THREE.MathUtils.lerp(crouchFactor, 0.5, 0.2);
+   speed = 0.07; 
+ } else {
+   crouchFactor = THREE.MathUtils.lerp(crouchFactor, 1.0, 0.2);
+ }
+ 
+ // Adjust scaling factor parameter fields of avatar visual bounding geometry frame transform scales
+ player.peelyContainer.scale.set(1, crouchFactor, 1);
+ player.peelyContainer.position.y = (1.0 * crouchFactor) - (1.0 - crouchFactor);
+
+ const moveVector = new THREE.Vector3(0,0,0);
+
+ if(keys[keyBinds.FORWARD]) moveVector.z -= 1;
+ if(keys[keyBinds.BACK])    moveVector.z += 1;
+ if(keys[keyBinds.LEFT])    moveVector.x -= 1;
+ if(keys[keyBinds.RIGHT])   moveVector.x += 1;
+
+ moveVector.normalize();
+ moveVector.applyAxisAngle(new THREE.Vector3(0,1,0), player.rotation.y);
+ moveVector.multiplyScalar(speed);
+
+ const nextPosition = player.position.clone().add(moveVector);
+
+ // Jump state computations physics matrix
+ if (keys[keyBinds.JUMP] && isGrounded) {
+   velocityY = 0.32;
+   isGrounded = false;
+ }
+
+ velocityY += gravity;
+ nextPosition.y += velocityY;
+
+ if(nextPosition.y <= 0){
+  nextPosition.y = 0;
+  velocityY = 0;
+  isGrounded = true;
+ }
+
+ checkCollisions(nextPosition);
+ player.position.copy(nextPosition);
+
+ // Synchronize armaments positions lines heights configurations matrices
+ for (let gunKey in player.guns) {
+   player.guns[gunKey].position.y = 3.2 * crouchFactor;
+   player.guns[gunKey].rotation.x = cameraPitch;
+ }
+}
+
+function updateBullets(){
+ // Update Player Bullets & Hit Detection on Melee Bots
+ for(let i = bullets.length - 1; i >= 0; i--){
+  const b = bullets[i];
+  b.position.add(b.velocity);
+
+  let bulletRemoved = false;
+
+  for (let j = bots.length - 1; j >= 0; j--) {
+    const bot = bots[j];
+    const dist = b.position.distanceTo(bot.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)));
+    
+    if (dist < 1.4) { 
+      bot.health -= b.damage;
+      scene.remove(b.mesh);
+      bullets.splice(i, 1);
+      bulletRemoved = true;
+
+      if (bot.health <= 0) {
+        scene.remove(bot.mesh);
+        bots.splice(j, 1);
+        document.getElementById("bot-count-hud").textContent = `Active Melee Bots: ${bots.length}`;
+      }
+      break;
+    }
+  }
+
+  if (bulletRemoved) continue;
+
+  if(Math.abs(b.position.x) > 500 || Math.abs(b.position.z) > 500 || Math.abs(b.position.y) > 200){
+   scene.remove(b.mesh);
+   bullets.splice(i,1);
+  }
+ }
+}
+
+function updateBotsLogic() {
+  const currentTime = performance.now();
+  
+  for (let bot of bots) {
+    // 1. Pathfinding chasing vector translation towards player location coordinates
+    const dir = new THREE.Vector3().subVectors(player.position, bot.mesh.position);
+    dir.y = 0; // Maintain level plane ground height profiles track
+    const distanceToPlayer = dir.length();
+    
+    if (distanceToPlayer > 1.8) {
+      dir.normalize();
+      bot.mesh.position.add(dir.multiplyScalar(0.065)); // Bot movement tracking speed frame increment
+      bot.mesh.lookAt(player.position.x, bot.mesh.position.y, player.position.z);
+    } else {
+      // 2. Perform pickaxe engagement loops inside valid hit checks parameters bounds
+      if (currentTime - bot.lastAttackTime > 1200) { 
+        bot.lastAttackTime = currentTime;
+        
+        // Swings feedback animations vectors shifts
+        bot.mesh.children[2].rotation.x += 0.6;
+        setTimeout(() => { bot.mesh.children[2].rotation.x -= 0.6; }, 150);
+        
+        flashDamageIndicator();
+        
+        const incomingDamage = 18; // Bots swing deliver flat health values hits
+        if (playerShield > 0) {
+          if (playerShield >= incomingDamage) {
+            playerShield -= incomingDamage;
+          } else {
+            const residual = incomingDamage - playerShield;
+            playerShield = 0;
+            playerHealth -= residual;
+          }
+        } else {
+          playerHealth -= incomingDamage;
+        }
+        
+        // Safety cap boundary configurations constraints
+        if (playerHealth < 0) playerHealth = 0;
+        updateStatHUD();
+        
+        if (playerHealth <= 0) {
+          alert("Eliminated! Game resetting...");
+          playerHealth = 100;
+          playerShield = 50;
+          medkitCount = 3;
+          shieldPotCount = 3;
+          player.position.set(0, 0, 0);
+          updateStatHUD();
+        }
+      }
+    }
+  }
+}
+
+function updateCamera() {
+ if (document.pointerLockElement === document.body || menuOpen) {
+   // --- OVER-THE-SHOULDER CAM MATRIX SPHERICAL ORIENTATION MATH ---
+   let baseCamDist = aiming ? 4.5 : 9.5;
+   let baseCamHeight = (aiming ? 3.5 : 6.8) * crouchFactor;
+   let sideOffsetAmount = aiming ? 1.6 : 2.2; 
+
+   const localCamOffset = new THREE.Vector3(
+     sideOffsetAmount, 
+     baseCamHeight * Math.cos(cameraPitch) + baseCamDist * Math.sin(cameraPitch),
+     baseCamDist * Math.cos(cameraPitch) - baseCamHeight * Math.sin(cameraPitch)
+   );
+   
+   const camOffset = localCamOffset.clone().applyAxisAngle(new THREE.Vector3(0,1,0), player.rotation.y);
+   camera.position.copy(player.position).add(camOffset);
+
+   // CLAMP CAMERA HEIGHT ABOVE GROUND MESH PLANE boundary level (adjusted up slightly for security)
+   camera.position.y = Math.max(0.6, camera.position.y);
+
+   const lookTargetDistance = 30;
+   const lookTarget = player.position.clone().add(
+     new THREE.Vector3(0, 3.5 * crouchFactor, -lookTargetDistance)
+       .applyAxisAngle(new THREE.Vector3(1, 0, 0), cameraPitch)
+       .applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y)
+   );
+   camera.lookAt(lookTarget);
+   
+   light.position.set(player.position.x + 30, 60, player.position.z + 20);
+   light.target = player;
+ }
+ 
+ // --- REAL-TIME BUILDING SNAP CALCULATION MODULE ---
+ if (currentBuildType) {
+   const forwardDir = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
+   const targetWorldPos = player.position.clone().add(forwardDir.multiplyScalar(GRID_SIZE * 1.5));
+   
+   const gridX = Math.round(targetWorldPos.x / GRID_SIZE) * GRID_SIZE;
+   const gridZ = Math.round(targetWorldPos.z / GRID_SIZE) * GRID_SIZE;
+   
+   let gridY = GRID_SIZE / 2; 
+   if (currentBuildType === 'floor') {
+     gridY = 0; 
+     for (let block of placedStructures) {
+       if (currentBuildType === 'floor' && block.userData.type === 'floor') {
+         if (Math.abs(block.position.x - gridX) < 0.1 && Math.abs(block.position.z - gridZ) < 0.1) {
+           gridY = Math.max(gridY, block.position.y + 0.25);
+         }
+       }
+     }
+   } else if (currentBuildType === 'wall' || currentBuildType === 'stair' || currentBuildType === 'cone') {
+     gridY = 0; 
+     for (let block of placedStructures) {
+       if (block.userData.type === 'floor') {
+         if (Math.abs(block.position.x - gridX) < 2.0 && Math.abs(block.position.z - gridZ) < 2.0) {
+           gridY = Math.max(gridY, block.position.y + 0.125);
+         }
+       }
+     }
+     gridY += (currentBuildType === 'cone') ? 0 : GRID_SIZE / 2;
+   }
+
+   previewContainer.position.set(gridX, gridY, gridZ);
+   
+   const angleSnapped = Math.round(player.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
+   previewContainer.rotation.y = angleSnapped;
+   previewContainer.visible = true;
+ } else {
+   previewContainer.visible = false;
+ }
+}
+
+function animate(){
+ requestAnimationFrame(animate);
+ if (!menuOpen) {
+  move();
+  updateBotsLogic();
+  updateBullets();
+ }
+ updateCamera();
+ renderer.render(scene, camera);
+}
+
+// Initialise setups renders menus grids maps updates systems definitions rings
+renderSettingsMenu();
+updatePreviewMesh();
+animate();
+
+</script>
+</body>
+</html>
